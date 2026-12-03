@@ -58,6 +58,44 @@ def euler_sir(S0, I0, R0_recovered, beta=BETA, gamma=GAMMA,
     return np.array(t), np.array(S), np.array(I), np.array(R)
 
 
+def check_solution():
+    """Sanity checks on the baseline run (printed, with pass/fail marks)."""
+    t, S, I, R = euler_sir(S0=N - I0, I0=I0, R0_recovered=0)
+    total = S + I + R
+
+    # 1. Conservation: S + I + R should stay at N (tests the loop logic,
+    #    not Euler's accuracy, because the derivatives sum to zero).
+    max_drift = float(np.max(np.abs(total - N)))
+    cons_ok = max_drift < 1e-3
+    print(f"[{'ok' if cons_ok else 'FAIL'}] conservation: "
+          f"max |S+I+R - N| = {max_drift:.2e}")
+
+    # 2. Nothing goes negative.
+    min_val = float(min(S.min(), I.min(), R.min()))
+    pos_ok = min_val >= 0
+    print(f"[{'ok' if pos_ok else 'FAIL'}] non-negativity: "
+          f"smallest compartment value = {min_val:.1f}")
+
+    # 3. I rises then falls (single interior peak, not at an endpoint).
+    peak_k = int(np.argmax(I))
+    shape_ok = 0 < peak_k < len(I) - 1
+    print(f"[{'ok' if shape_ok else 'FAIL'}] I rises then falls: "
+          f"peak on day {t[peak_k]:.1f} (index {peak_k} of {len(I) - 1})")
+
+    # 4. Peak occurs when S/N ~ 1/R0 (dI/dt changes sign there).
+    s_frac = S[peak_k] / N
+    peak_ok = abs(s_frac - 1 / R0) < 0.01
+    print(f"[{'ok' if peak_ok else 'FAIL'}] peak at S/N ~ 1/R0: "
+          f"S/N = {s_frac:.4f} vs 1/R0 = {1 / R0:.4f}")
+
+    # 5. Halving h should barely move the peak (Euler converging).
+    _, _, I_fine, _ = euler_sir(S0=N - I0, I0=I0, R0_recovered=0, h=0.05)
+    rel_change = abs(I_fine.max() - I.max()) / I.max()
+    conv_ok = rel_change < 0.01
+    print(f"[{'ok' if conv_ok else 'FAIL'}] h-refinement (h=0.1 vs 0.05): "
+          f"peak changes by {rel_change * 100:.3f}%")
+
+
 if __name__ == "__main__":
     t, S, I, R = euler_sir(S0=N - I0, I0=I0, R0_recovered=0)
 
@@ -70,4 +108,8 @@ if __name__ == "__main__":
         print(f"{t[k]:>6.0f} {S[k]:>14.1f} {I[k]:>14.1f} {R[k]:>14.1f}")
 
     peak_k = int(np.argmax(I))
-    print(f"\npeak infections = {I[peak_k]:.0f} on day {t[peak_k]:.1f}")
+    print(f"\npeak infections = {I[peak_k]:.0f} on day {t[peak_k]:.1f}\n")
+
+    print("Correctness checks")
+    print("-" * 18)
+    check_solution()
