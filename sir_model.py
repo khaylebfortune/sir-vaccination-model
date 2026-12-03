@@ -14,6 +14,7 @@ import os
 
 import numpy as np
 import matplotlib.pyplot as plt
+from scipy.integrate import solve_ivp
 
 IMAGES_DIR = "images"
 
@@ -208,6 +209,52 @@ def vaccination_experiment():
     print(f"saved {out2}")
 
 
+def compare_with_scipy():
+    """Check Euler against scipy's solve_ivp on the baseline run.
+
+    solve_ivp uses an adaptive high-order method, so it acts as a
+    reference. Euler with a coarse step lags the true peak slightly;
+    shrinking h moves it toward the scipy curve.
+    """
+    def rhs(t, y):
+        S, I, R = y
+        dS, dI, dR = sir_derivs(S, I, R)
+        return [dS, dI, dR]
+
+    y0 = [N - I0, I0, 0.0]
+    sol = solve_ivp(rhs, (0, DAYS), y0, dense_output=True,
+                    rtol=1e-8, atol=1e-6)
+
+    fig, ax = plt.subplots(figsize=(9, 5.5))
+    t_ref = np.linspace(0, DAYS, 400)
+    ax.plot(t_ref, sol.sol(t_ref)[1], color="black", linewidth=2.5,
+            label="scipy solve_ivp (reference)")
+
+    for h, style in [(0.1, "--"), (0.5, ":"), (2.0, "-.")]:
+        t, S, I, R = euler_sir(S0=N - I0, I0=I0, R0_recovered=0, h=h)
+        err = abs(I.max() - sol.sol(t_ref)[1].max()) / sol.sol(t_ref)[1].max()
+        ax.plot(t, I, style, linewidth=1.6,
+                label=f"Euler h = {h}  (peak error {err * 100:.2f}%)")
+        print(f"Euler h = {h:<4}: peak I = {I.max():>10.0f}  "
+              f"(peak error {err * 100:.3f}%)")
+
+    print(f"scipy peak I = {sol.sol(t_ref)[1].max():.0f}")
+
+    ax.set_title("Euler vs scipy solve_ivp: step size and accuracy")
+    ax.set_xlabel("time (days)")
+    ax.set_ylabel("infected people")
+    ax.set_xlim(0, DAYS)
+    ax.set_ylim(bottom=0)
+    ax.legend()
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    os.makedirs(IMAGES_DIR, exist_ok=True)
+    out = os.path.join(IMAGES_DIR, "scipy_comparison.png")
+    fig.savefig(out, dpi=130)
+    plt.close(fig)
+    print(f"saved {out}")
+
+
 if __name__ == "__main__":
     t, S, I, R = euler_sir(S0=N - I0, I0=I0, R0_recovered=0)
 
@@ -232,3 +279,7 @@ if __name__ == "__main__":
     print("\nVaccination experiment")
     print("-" * 22)
     vaccination_experiment()
+
+    print("\nEuler vs scipy")
+    print("-" * 14)
+    compare_with_scipy()
