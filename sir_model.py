@@ -10,7 +10,12 @@ transmission:
 The three equations sum to zero, so S + I + R stays equal to N.
 """
 
+import os
+
 import numpy as np
+import matplotlib.pyplot as plt
+
+IMAGES_DIR = "images"
 
 # --- Model parameters ---------------------------------------------------
 N = 1_000_000      # total population
@@ -96,6 +101,39 @@ def check_solution():
           f"peak changes by {rel_change * 100:.3f}%")
 
 
+def plot_baseline():
+    """Plot S, I, R over time for the no-vaccination baseline."""
+    t, S, I, R = euler_sir(S0=N - I0, I0=I0, R0_recovered=0)
+
+    fig, ax = plt.subplots(figsize=(9, 5.5))
+    ax.plot(t, S, label="Susceptible", color="#1f77b4")
+    ax.plot(t, I, label="Infected", color="#d62728")
+    ax.plot(t, R, label="Recovered", color="#2ca02c")
+
+    peak_k = int(np.argmax(I))
+    ax.axvline(t[peak_k], color="grey", linestyle="--", linewidth=1)
+    ax.annotate(f"peak: {I[peak_k] / 1e3:.0f}k on day {t[peak_k]:.0f}",
+                xy=(t[peak_k], I[peak_k]),
+                xytext=(t[peak_k] + 12, I[peak_k]),
+                va="center", fontsize=9,
+                arrowprops=dict(arrowstyle="->", color="grey"))
+
+    ax.set_title(f"SIR epidemic (Euler's method), R0 = {R0:.0f}, no vaccination")
+    ax.set_xlabel("time (days)")
+    ax.set_ylabel("people")
+    ax.set_xlim(0, DAYS)
+    ax.set_ylim(bottom=0)
+    ax.legend()
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+
+    os.makedirs(IMAGES_DIR, exist_ok=True)
+    out = os.path.join(IMAGES_DIR, "sir_baseline.png")
+    fig.savefig(out, dpi=130)
+    plt.close(fig)
+    print(f"saved {out}")
+
+
 if __name__ == "__main__":
     t, S, I, R = euler_sir(S0=N - I0, I0=I0, R0_recovered=0)
 
@@ -113,3 +151,6 @@ if __name__ == "__main__":
     print("Correctness checks")
     print("-" * 18)
     check_solution()
+
+    print()
+    plot_baseline()
