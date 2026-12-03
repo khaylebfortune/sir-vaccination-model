@@ -134,6 +134,80 @@ def plot_baseline():
     print(f"saved {out}")
 
 
+def run_with_vaccination(p):
+    """Run the model with a fraction p vaccinated before the outbreak.
+
+    Vaccinated people start in R, so S0 = (1 - p) * N - I0 and R0 = p * N.
+    """
+    return euler_sir(S0=(1 - p) * N - I0, I0=I0, R0_recovered=p * N)
+
+
+def vaccination_experiment():
+    """Sweep vaccination coverage p and show the herd-immunity threshold.
+
+    Produces two figures and prints a summary table. The predicted
+    threshold is p* = 1 - 1/R0, above which R_eff = R0*(1-p) <= 1 and no
+    epidemic takes off.
+    """
+    p_threshold = 1 - 1 / R0
+    p_values = [0.0, 0.2, 0.4, 0.6, 0.67, 0.8]
+
+    # --- Figure 1: infection curves for each coverage level ------------
+    fig, ax = plt.subplots(figsize=(9, 5.5))
+    colors = plt.cm.viridis(np.linspace(0, 0.9, len(p_values)))
+
+    print(f"{'p':>6} {'R_eff':>7} {'peak I':>12} {'peak day':>9} "
+          f"{'total infected':>15}")
+    for p, c in zip(p_values, colors):
+        t, S, I, R = run_with_vaccination(p)
+        peak_k = int(np.argmax(I))
+        # Total ever infected = people who left S (minus the seed cases).
+        total_infected = (S[0] - S[-1])
+        r_eff = R0 * (1 - p)
+        print(f"{p:>6.2f} {r_eff:>7.2f} {I[peak_k]:>12.0f} "
+              f"{t[peak_k]:>9.1f} {total_infected:>15.0f}")
+        ax.plot(t, I, color=c, label=f"p = {p:.2f}  (R_eff = {r_eff:.2f})")
+
+    ax.set_title("Infected over time for different vaccination coverage p")
+    ax.set_xlabel("time (days)")
+    ax.set_ylabel("infected people")
+    ax.set_xlim(0, DAYS)
+    ax.set_ylim(bottom=0)
+    ax.legend(title=f"R0 = {R0:.0f},  threshold p* = {p_threshold:.3f}")
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    os.makedirs(IMAGES_DIR, exist_ok=True)
+    out1 = os.path.join(IMAGES_DIR, "vaccination_curves.png")
+    fig.savefig(out1, dpi=130)
+    plt.close(fig)
+    print(f"\nsaved {out1}")
+
+    # --- Figure 2: peak infections vs p, with the threshold line -------
+    p_sweep = np.linspace(0, 0.9, 91)
+    peaks = []
+    for p in p_sweep:
+        _, _, I, _ = run_with_vaccination(p)
+        peaks.append(I.max())
+    peaks = np.array(peaks)
+
+    fig, ax = plt.subplots(figsize=(9, 5.5))
+    ax.plot(p_sweep, peaks / 1e3, color="#d62728", label="peak infections")
+    ax.axvline(p_threshold, color="black", linestyle="--", linewidth=1.2,
+               label=f"threshold p* = 1 - 1/R0 = {p_threshold:.3f}")
+    ax.set_title("Peak infection size vs vaccination coverage")
+    ax.set_xlabel("vaccination coverage p")
+    ax.set_ylabel("peak infected (thousands)")
+    ax.set_xlim(0, 0.9)
+    ax.set_ylim(bottom=0)
+    ax.legend()
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    out2 = os.path.join(IMAGES_DIR, "threshold.png")
+    fig.savefig(out2, dpi=130)
+    plt.close(fig)
+    print(f"saved {out2}")
+
+
 if __name__ == "__main__":
     t, S, I, R = euler_sir(S0=N - I0, I0=I0, R0_recovered=0)
 
@@ -154,3 +228,7 @@ if __name__ == "__main__":
 
     print()
     plot_baseline()
+
+    print("\nVaccination experiment")
+    print("-" * 22)
+    vaccination_experiment()
