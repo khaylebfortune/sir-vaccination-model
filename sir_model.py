@@ -24,7 +24,8 @@ I0 = 10            # initial number infected
 BETA = 0.3         # transmission rate (contacts per person per day)
 GAMMA = 0.1        # recovery rate (1 / infectious period in days)
 H = 0.1            # Euler step size (days)
-DAYS = 160         # length of simulation (days)
+DAYS = 160         # length of the baseline simulation (days)
+VACC_MAX_DAYS = 12000  # safety cap for the (self-terminating) vaccination runs
 
 R0 = BETA / GAMMA  # basic reproduction number = 3
 
@@ -40,12 +41,18 @@ def sir_derivs(S, I, R, beta=BETA, gamma=GAMMA, N=N):
 
 
 def euler_sir(S0, I0, R0_recovered, beta=BETA, gamma=GAMMA,
-              N=N, h=H, days=DAYS):
+              N=N, h=H, days=DAYS, stop_when_over=False):
     """Solve the SIR system with Euler's method.
 
     Returns numpy arrays (t, S, I, R). All three derivatives are computed
     from the values at the start of each step before any of them are
     updated, so the step is applied simultaneously.
+
+    With stop_when_over=True the integration halts once fewer than one
+    person is still infected, and `days` acts only as a safety cap. This
+    matters for slow, near-threshold outbreaks: their epidemic peak can
+    fall many hundreds of days out, so a fixed horizon would cut them off
+    before they peak and understate both the peak and the final size.
     """
     n_steps = int(round(days / h))
 
@@ -60,6 +67,8 @@ def euler_sir(S0, I0, R0_recovered, beta=BETA, gamma=GAMMA,
         I.append(I[-1] + h * dI)
         R.append(R[-1] + h * dR)
         t.append(t[-1] + h)
+        if stop_when_over and I[-1] < 1.0:
+            break
 
     return np.array(t), np.array(S), np.array(I), np.array(R)
 
@@ -139,8 +148,12 @@ def run_with_vaccination(p):
     """Run the model with a fraction p vaccinated before the outbreak.
 
     Vaccinated people start in R, so S0 = (1 - p) * N - I0 and R0 = p * N.
+    The run self-terminates when the outbreak dies out, so near-threshold
+    epidemics that take hundreds of days to peak are followed to the end
+    rather than being cut off by a fixed horizon.
     """
-    return euler_sir(S0=(1 - p) * N - I0, I0=I0, R0_recovered=p * N)
+    return euler_sir(S0=(1 - p) * N - I0, I0=I0, R0_recovered=p * N,
+                     days=VACC_MAX_DAYS, stop_when_over=True)
 
 
 def vaccination_experiment():
@@ -151,28 +164,24 @@ def vaccination_experiment():
     epidemic takes off.
     """
     p_threshold = 1 - 1 / R0
-    p_values = [0.0, 0.2, 0.4, 0.6, 0.67, 0.8]
 
-    # --- Figure 1: infection curves for each coverage level ------------
+    # --- Figure 1: infection curves for a few coverage levels ----------
+    # A fixed display window keeps the early, sharp peaks readable; the
+    # p = 0.60 curve peaks around day 390 and is captured in full.
+    curve_p = [0.0, 0.2, 0.4, 0.6, 0.67]
+    display_days = 700
+
     fig, ax = plt.subplots(figsize=(9, 5.5))
-    colors = plt.cm.viridis(np.linspace(0, 0.9, len(p_values)))
-
-    print(f"{'p':>6} {'R_eff':>7} {'peak I':>12} {'peak day':>9} "
-          f"{'total infected':>15}")
-    for p, c in zip(p_values, colors):
+    colors = plt.cm.viridis(np.linspace(0, 0.9, len(curve_p)))
+    for p, c in zip(curve_p, colors):
         t, S, I, R = run_with_vaccination(p)
-        peak_k = int(np.argmax(I))
-        # Total ever infected = people who left S (minus the seed cases).
-        total_infected = (S[0] - S[-1])
         r_eff = R0 * (1 - p)
-        print(f"{p:>6.2f} {r_eff:>7.2f} {I[peak_k]:>12.0f} "
-              f"{t[peak_k]:>9.1f} {total_infected:>15.0f}")
         ax.plot(t, I, color=c, label=f"p = {p:.2f}  (R_eff = {r_eff:.2f})")
 
     ax.set_title("Infected over time for different vaccination coverage p")
     ax.set_xlabel("time (days)")
     ax.set_ylabel("infected people")
-    ax.set_xlim(0, DAYS)
+    ax.set_xlim(0, display_days)
     ax.set_ylim(bottom=0)
     ax.legend(title=f"R0 = {R0:.0f},  threshold p* = {p_threshold:.3f}")
     ax.grid(alpha=0.3)
@@ -181,7 +190,22 @@ def vaccination_experiment():
     out1 = os.path.join(IMAGES_DIR, "vaccination_curves.png")
     fig.savefig(out1, dpi=130)
     plt.close(fig)
-    print(f"\nsaved {out1}")
+    print(f"saved {out1}")
+
+    # --- Summary table (each run followed to completion) ---------------
+    table_p = [0.0, 0.2, 0.4, 0.6, 0.65, 0.67, 0.8]
+    print(f"\n{'p':>6} {'R_eff':>7} {'peak I':>12} {'peak day':>9} "
+          f"{'total infected':>15}")
+    for p in table_p:
+        t, S, I, R = run_with_vaccination(p)
+        peak_k = int(np.argmax(I))
+        # Everyone who caught the disease during the outbreak is someone
+        # who left S. The I0 seed cases began in I, not S, so they are
+        # not part of this count.
+        total_infected = S[0] - S[-1]
+        r_eff = R0 * (1 - p)
+        print(f"{p:>6.2f} {r_eff:>7.2f} {I[peak_k]:>12.0f} "
+              f"{t[peak_k]:>9.1f} {total_infected:>15.0f}")
 
     # --- Figure 2: peak infections vs p, with the threshold line -------
     p_sweep = np.linspace(0, 0.9, 91)
