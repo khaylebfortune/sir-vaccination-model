@@ -1,8 +1,8 @@
 # SIR Epidemic Model with Vaccination
 
 This is a project I built from scratch to understand, end to end, how an infectious
-disease spreads through a population — and how vaccination can stop it. It implements
-the classical **SIR** (Susceptible–Infected–Recovered) model of disease dynamics,
+disease spreads through a population, and how vaccination can stop it. It implements
+the classical **SIR** (Susceptible-Infected-Recovered) model of disease dynamics,
 extends it with **pre-outbreak vaccination**, and solves the underlying differential
 equations with a **forward Euler** integrator I wrote by hand rather than calling a
 ready-made library solver.
@@ -40,13 +40,13 @@ $p^{\star} = 1 - 1/R_0$ directly from the dynamics, with nothing hard-coded.
 
 I built this project on my own to teach myself mathematical epidemiology and numerical
 methods at the same time. Compartmental models like SIR sit behind a lot of what I read
-during the COVID-19 years — "flattening the curve", $R_0$, herd immunity — and I wanted
+during the COVID-19 years ("flattening the curve", $R_0$, herd immunity), and I wanted
 to go from reading about those ideas to being able to derive, simulate, and test them
 myself.
 
 I deliberately did *not* reach for a ready-made ODE solver. Implementing Euler's method
 by hand meant nothing about the integration stayed a black box, and having to then
-*prove* the solver was correct — rather than assume it — taught me more than any single
+*prove* the solver was correct, rather than assume it, taught me more than any single
 library call could have. Everything here is my own work, written to be read and checked
 line by line.
 
@@ -54,9 +54,9 @@ line by line.
 
 A fixed population of size $N$ is split into three compartments:
 
-- $S(t)$ — **susceptible** individuals who can still catch the disease,
-- $I(t)$ — **infected** individuals who are currently infectious,
-- $R(t)$ — **recovered** (and immune) individuals.
+- $S(t)$: **susceptible** individuals who can still catch the disease,
+- $I(t)$: **infected** individuals who are currently infectious,
+- $R(t)$: **recovered** (and immune) individuals.
 
 With *frequency-dependent* transmission, the compartments evolve according to
 
@@ -132,7 +132,7 @@ $$
 
 For $R_0 = 3$ this is $p^{\star} \approx 0.667$: immunise about **two-thirds** of the
 population and the outbreak cannot take off. The simulation recovers this threshold
-numerically without it being hard-coded — it emerges from sweeping $p$ and watching the
+numerically without it being hard-coded; it emerges from sweeping $p$ and watching the
 peak collapse.
 
 ## Results
@@ -168,8 +168,8 @@ $p^{\star} = 0.667$ (dashed line):
 ## Verification and validation
 
 I didn't want to just trust curves that *looked* right, so I checked the solver two
-ways: against the model's own mathematical properties (*verification* — "am I solving
-the equations right?") and against an independent reference solver (*validation* — "am
+ways: against the model's own mathematical properties (*verification*: "am I solving
+the equations right?") and against an independent reference solver (*validation*: "am
 I solving the right equations?").
 
 **Analytical checks** (`check_solution`), all passing on the baseline run:
@@ -184,7 +184,7 @@ I solving the right equations?").
 
 **Reference comparison** (`compare_with_scipy`). The baseline is re-solved with SciPy's
 adaptive high-order `solve_ivp` (`rtol=1e-8`). Euler's coarse-step peak lags the
-reference slightly, and the error falls as the step shrinks — the expected first-order
+reference slightly, and the error falls as the step shrinks, the expected first-order
 behaviour:
 
 | Step $h$ (days) | Peak $I$ | Peak error vs SciPy |
@@ -238,12 +238,12 @@ sir-vaccination-model/
 
 The code is organised into small, single-purpose functions:
 
-- `sir_derivs` — the right-hand sides of the SIR system,
-- `euler_sir` — the generic forward-Euler integrator,
-- `check_solution` — the analytical correctness checks,
-- `plot_baseline` — the no-vaccination reference run and figure,
-- `run_with_vaccination` / `vaccination_experiment` — the coverage sweep and threshold,
-- `compare_with_scipy` — validation against `solve_ivp`.
+- `sir_derivs`: the right-hand sides of the SIR system,
+- `euler_sir`: the generic forward-Euler integrator,
+- `check_solution`: the analytical correctness checks,
+- `plot_baseline`: the no-vaccination reference run and figure,
+- `run_with_vaccination` / `vaccination_experiment`: the coverage sweep and threshold,
+- `compare_with_scipy`: validation against `solve_ivp`.
 
 ## Parameters
 
@@ -255,7 +255,7 @@ The code is organised into small, single-purpose functions:
 | $\gamma$ | `GAMMA` | 0.1 /day | recovery rate ($1/\gamma = 10$-day infectious period) |
 | $R_0$ | `R0` | 3 | basic reproduction number, $\beta/\gamma$ |
 | $h$ | `H` | 0.1 days | Euler step size |
-| — | `DAYS` | 160 | simulation horizon |
+|  | `DAYS` | 160 | simulation horizon |
 
 All parameters are defined as constants at the top of `sir_model.py` and can be changed
 to explore other scenarios.
@@ -265,7 +265,7 @@ to explore other scenarios.
 A few things I took away from building this:
 
 - **A model is only as trustworthy as its tests.** What convinced me the code was right
-  wasn't that the curves looked plausible — it was watching $S + I + R$ stay constant to
+  wasn't that the curves looked plausible; it was watching $S + I + R$ stay constant to
   within $10^{-9}$ and seeing the infection peak land exactly where the theory predicts,
   at $S/N = 1/R_0$.
 - **Simple methods have a price worth measuring.** Euler is the easiest integrator to
@@ -281,16 +281,16 @@ waning immunity (an SIRS model), or a time-varying $\beta$ to represent interven
 ## References
 
 1. W. O. Kermack and A. G. McKendrick, *A Contribution to the Mathematical Theory of
-   Epidemics*, Proc. R. Soc. Lond. A **115** (1927), 700–721.
+   Epidemics*, Proc. R. Soc. Lond. A **115** (1927), 700-721.
 2. H. W. Hethcote, *The Mathematics of Infectious Diseases*, SIAM Review **42**(4)
-   (2000), 599–653.
+   (2000), 599-653.
 3. M. J. Keeling and P. Rohani, *Modeling Infectious Diseases in Humans and Animals*,
    Princeton University Press, 2008.
 
 ## Author
 
 Written independently by **Moses Caleb Precious** as a self-directed project in
-mathematical modelling and scientific computing — design, code, testing, and figures all
+mathematical modelling and scientific computing. Design, code, testing, and figures are all
 my own. &nbsp;·&nbsp; [github.com/khaylebfortune](https://github.com/khaylebfortune)
 
 ## License
