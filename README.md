@@ -26,7 +26,7 @@ $p^{\star} = 1 - 1/R_0$ directly from the dynamics, with nothing hard-coded.
 - [Numerical method](#numerical-method)
 - [Vaccination and the herd-immunity threshold](#vaccination-and-the-herd-immunity-threshold)
 - [Results](#results)
-- [Verification and validation](#verification-and-validation)
+- [Verification](#verification)
 - [Running the project](#running-the-project)
 - [Repository layout](#repository-layout)
 - [Parameters](#parameters)
@@ -47,8 +47,9 @@ myself.
 I deliberately did *not* reach for a ready-made ODE solver. Implementing Euler's method
 by hand meant nothing about the integration stayed a black box, and having to then
 *prove* the solver was correct, rather than assume it, taught me more than any single
-library call could have. Everything here is my own work, written to be read and checked
-line by line.
+library call could have. The modelling decisions, the solver, and the tests are mine; I
+used an AI assistant along the way to explain concepts, help me debug, and edit this
+README into shape.
 
 ## The model
 
@@ -105,7 +106,7 @@ $h = 0.1$ days over a $160$-day horizon ($1{,}600$ steps).
 Euler is first-order accurate, so its error shrinks linearly with $h$. Rather than
 hide this, I **quantify** it: the same run is repeated at several step sizes and
 compared to a high-accuracy reference (see
-[Verification and validation](#verification-and-validation)).
+[Verification](#verification)).
 
 ## Vaccination and the herd-immunity threshold
 
@@ -142,8 +143,11 @@ the epidemic peaks at **≈ 301,600 simultaneous infections on day 62**, precise
 the susceptible fraction falls to $S/N = 0.332 \approx 1/R_0$. About **94%** of the
 population is infected over the course of the outbreak.
 
-**Varying vaccination coverage.** As coverage $p$ rises, the peak shrinks and arrives
-later, until it vanishes above the threshold:
+**Varying vaccination coverage.** As coverage $p$ rises, the peak doesn't just shrink,
+it also arrives much later and spreads out, because a smaller $R_{\text{eff}}$ means
+slower growth. Each run below is followed to the end of its outbreak rather than stopped
+at a fixed horizon, which matters near the threshold where the epidemic can take a year
+or more to peak:
 
 <p align="center">
   <img src="images/vaccination_curves.png" alt="Infection curves for different vaccination coverage" width="720">
@@ -151,26 +155,30 @@ later, until it vanishes above the threshold:
 
 | Coverage $p$ | $R_{\text{eff}}$ | Peak infections | Peak day | Total ever infected |
 |:---:|:---:|---:|---:|---:|
-| 0.00 | 3.00 | 301,624 | 61.9 | 941,032 |
-| 0.20 | 2.40 | 175,379 | 83.4 | 702,609 |
-| 0.40 | 1.80 |  70,886 | 132.2 | 394,079 |
-| 0.60 | 1.20 |     240 | 160.0 |   1,393 |
-| 0.67 | 0.99 |      10 |   0.0 |     146 |
-| 0.80 | 0.60 |      10 |   0.0 |      15 |
+| 0.00 | 3.00 | 301,624 |   61.9 | 941,074 |
+| 0.20 | 2.40 | 175,379 |   83.4 | 703,369 |
+| 0.40 | 1.80 |  70,886 |  132.2 | 439,740 |
+| 0.60 | 1.20 |   5,905 |  392.6 | 125,538 |
+| 0.65 | 1.05 |     413 | 1011.6 |  32,955 |
+| 0.67 | 0.99 |      10 |    0.0 |     793 |
+| 0.80 | 0.60 |      10 |    0.0 |      14 |
 
-The peak-size curve below crosses to effectively zero right at the predicted threshold
-$p^{\star} = 0.667$ (dashed line):
+Above $p^{\star} \approx 0.667$ the effective reproduction number drops below 1
+($R_{\text{eff}} = 0.99$ at $p = 0.67$), so the seed cases simply die out and no epidemic
+occurs. Just below the threshold a small, very slow outbreak still happens. The peak-size
+curve below falls smoothly toward zero as coverage approaches $p^{\star}$ (dashed line):
 
 <p align="center">
   <img src="images/threshold.png" alt="Peak infection size versus vaccination coverage" width="720">
 </p>
 
-## Verification and validation
+## Verification
 
-I didn't want to just trust curves that *looked* right, so I checked the solver two
-ways: against the model's own mathematical properties (*verification*: "am I solving
-the equations right?") and against an independent reference solver (*validation*: "am
-I solving the right equations?").
+I didn't want to just trust curves that *looked* right, so I checked the solver two ways:
+against the model's own mathematical properties, and against an independent, high-accuracy
+reference solver. Both are forms of *verification* ("am I solving the equations
+correctly?"). I'm careful not to call this *validation*, which would mean comparing the
+model against real epidemic data, and that is outside the scope of this project.
 
 **Analytical checks** (`check_solution`), all passing on the baseline run:
 
@@ -243,7 +251,7 @@ The code is organised into small, single-purpose functions:
 - `check_solution`: the analytical correctness checks,
 - `plot_baseline`: the no-vaccination reference run and figure,
 - `run_with_vaccination` / `vaccination_experiment`: the coverage sweep and threshold,
-- `compare_with_scipy`: validation against `solve_ivp`.
+- `compare_with_scipy`: cross-check against the `solve_ivp` reference solver.
 
 ## Parameters
 
@@ -272,8 +280,14 @@ A few things I took away from building this:
   write, but comparing it to SciPy showed its error grow with the step size. I'd rather
   put a number on that trade-off than pretend it isn't there.
 - **The herd-immunity threshold stopped being abstract.** Sweeping vaccination coverage
-  and watching the epidemic peak collapse at exactly $p^{\star} = 1 - 1/R_0$ turned a
-  formula I'd read about into something I could see happen.
+  and watching the epidemic peak fall away toward zero as coverage approached
+  $p^{\star} = 1 - 1/R_0$ turned a formula I'd read about into something I could see
+  happen.
+- **Letting the simulation run long enough is part of getting the answer right.** My
+  first vaccination sweep used a fixed 160-day window, which quietly cut off the slow
+  near-threshold outbreaks before they peaked and understated them. Following each run to
+  the end of its outbreak fixed the table and the threshold plot, and was a good reminder
+  to question results that look too tidy.
 
 If I extend this, the natural next steps are adding vital dynamics (births and deaths),
 waning immunity (an SIRS model), or a time-varying $\beta$ to represent interventions.
@@ -289,9 +303,10 @@ waning immunity (an SIRS model), or a time-varying $\beta$ to represent interven
 
 ## Author
 
-Written independently by **Moses Caleb Precious** as a self-directed project in
-mathematical modelling and scientific computing. Design, code, testing, and figures are all
-my own. &nbsp;·&nbsp; [github.com/khaylebfortune](https://github.com/khaylebfortune)
+A self-directed project by **Moses Caleb Precious** in mathematical modelling and
+scientific computing. I made the modelling choices, wrote the solver and its tests, and
+produced the figures; I used an AI assistant to explain concepts, help debug, and edit
+this README. &nbsp;·&nbsp; [github.com/khaylebfortune](https://github.com/khaylebfortune)
 
 ## License
 
