@@ -1,2 +1,254 @@
-# sir-vaccination-model
-SIR epidemic model with vaccination, solved with Euler's method in python
+# SIR Epidemic Model with Vaccination
+
+A from-scratch implementation of the classical **SIR** (Susceptible–Infected–Recovered)
+model of infectious-disease dynamics, extended to include **pre-outbreak vaccination**.
+The system of ordinary differential equations is integrated with a hand-written
+**forward Euler** solver, verified against analytical properties of the model, and
+cross-checked against SciPy's adaptive `solve_ivp`.
+
+The project explores one central public-health question: **how much of a population
+must be immunised to prevent an epidemic from taking off?** The simulation reproduces
+the *herd-immunity threshold* $p^* = 1 - 1/R_0$ directly from the dynamics.
+
+<p align="center">
+  <img src="images/sir_baseline.png" alt="Baseline SIR epidemic curves" width="720">
+</p>
+
+---
+
+## Table of contents
+
+- [The model](#the-model)
+- [Numerical method](#numerical-method)
+- [Vaccination and the herd-immunity threshold](#vaccination-and-the-herd-immunity-threshold)
+- [Results](#results)
+- [Verification and validation](#verification-and-validation)
+- [Running the project](#running-the-project)
+- [Repository layout](#repository-layout)
+- [Parameters](#parameters)
+- [References](#references)
+- [License](#license)
+
+---
+
+## The model
+
+A fixed population of size $N$ is split into three compartments:
+
+- $S(t)$ — **susceptible** individuals who can still catch the disease,
+- $I(t)$ — **infected** individuals who are currently infectious,
+- $R(t)$ — **recovered** (and immune) individuals.
+
+With *frequency-dependent* transmission, the compartments evolve according to
+
+$$
+\frac{dS}{dt} = -\beta \frac{S I}{N},
+\qquad
+\frac{dI}{dt} = \beta \frac{S I}{N} - \gamma I,
+\qquad
+\frac{dR}{dt} = \gamma I,
+$$
+
+where
+
+- $\beta$ is the **transmission rate** (effective contacts per person per day),
+- $\gamma$ is the **recovery rate**, so $1/\gamma$ is the mean infectious period.
+
+Because the three right-hand sides sum to zero, the total population is conserved:
+$S + I + R = N$ for all $t$. This identity is used later as a correctness check.
+
+The single most important derived quantity is the **basic reproduction number**
+
+$$
+R_0 = \frac{\beta}{\gamma},
+$$
+
+the average number of secondary infections produced by one infectious individual in a
+fully susceptible population. The epidemic grows while $\tfrac{dI}{dt} > 0$, i.e. while
+$S/N > 1/R_0$, and infections **peak exactly when** $S/N = 1/R_0$. With the default
+parameters ($\beta = 0.3$, $\gamma = 0.1$) this gives $R_0 = 3$.
+
+## Numerical method
+
+The SIR system has no closed-form solution, so it is integrated numerically. This
+project implements the **forward (explicit) Euler method** from first principles rather
+than calling a library solver, to make the integration step fully transparent:
+
+$$
+x_{k+1} = x_k + h \, f(x_k), \qquad x = (S, I, R).
+$$
+
+At each step all three derivatives are evaluated at the *current* state **before** any
+compartment is updated, so the update is applied simultaneously and the conservation
+identity is preserved to machine precision. The baseline run uses a step of
+$h = 0.1$ days over a $160$-day horizon ($1{,}600$ steps).
+
+Euler is first-order accurate, so its error shrinks linearly with $h$. Rather than
+hide this, the project **quantifies** it: the same run is repeated at several step
+sizes and compared to a high-accuracy reference (see
+[Verification and validation](#verification-and-validation)).
+
+## Vaccination and the herd-immunity threshold
+
+Vaccination is modelled as immunising a fraction $p$ of the population *before* the
+outbreak. Vaccinated individuals begin in the recovered compartment, so the initial
+conditions become
+
+$$
+S_0 = (1 - p)N - I_0, \qquad I_0 = 10, \qquad R_0^{\text{(recovered)}} = pN.
+$$
+
+Removing susceptibles lowers the **effective reproduction number** to
+
+$$
+R_{\text{eff}} = R_0 \,(1 - p).
+$$
+
+An epidemic can only grow while $R_{\text{eff}} > 1$. Setting $R_{\text{eff}} = 1$ gives
+the **herd-immunity threshold**
+
+$$
+p^* = 1 - \frac{1}{R_0}.
+$$
+
+For $R_0 = 3$ this is $p^* \approx 0.667$: immunise about **two-thirds** of the
+population and the outbreak cannot take off. The simulation recovers this threshold
+numerically without it being hard-coded — it emerges from sweeping $p$ and watching the
+peak collapse.
+
+## Results
+
+**Baseline, no vaccination.** Starting from 10 infected in a population of one million,
+the epidemic peaks at **≈ 301,600 simultaneous infections on day 62**, precisely when
+the susceptible fraction falls to $S/N = 0.332 \approx 1/R_0$. About **94%** of the
+population is infected over the course of the outbreak.
+
+**Varying vaccination coverage.** As coverage $p$ rises, the peak shrinks and arrives
+later, until it vanishes above the threshold:
+
+<p align="center">
+  <img src="images/vaccination_curves.png" alt="Infection curves for different vaccination coverage" width="720">
+</p>
+
+| Coverage $p$ | $R_{\text{eff}}$ | Peak infections | Peak day | Total ever infected |
+|:---:|:---:|---:|---:|---:|
+| 0.00 | 3.00 | 301,624 | 61.9 | 941,032 |
+| 0.20 | 2.40 | 175,379 | 83.4 | 702,609 |
+| 0.40 | 1.80 |  70,886 | 132.2 | 394,079 |
+| 0.60 | 1.20 |     240 | 160.0 |   1,393 |
+| 0.67 | 0.99 |      10 |   0.0 |     146 |
+| 0.80 | 0.60 |      10 |   0.0 |      15 |
+
+The peak-size curve below crosses to effectively zero right at the predicted threshold
+$p^* = 0.667$ (dashed line):
+
+<p align="center">
+  <img src="images/threshold.png" alt="Peak infection size versus vaccination coverage" width="720">
+</p>
+
+## Verification and validation
+
+The solver is checked two ways: against the model's own mathematical properties
+(*verification* — "are we solving the equations right?") and against an independent
+reference solver (*validation* — "are we solving the right equations?").
+
+**Analytical checks** (`check_solution`), all passing on the baseline run:
+
+| Check | Expectation | Result |
+|---|---|---|
+| Conservation | $S + I + R = N$ throughout | max drift $8.2\times10^{-10}$ |
+| Non-negativity | no compartment goes below 0 | min value $0.0$ |
+| Epidemic shape | $I$ rises then falls (interior peak) | peak on day 61.9 |
+| Peak location | peak at $S/N = 1/R_0$ | $0.3317$ vs $0.3333$ |
+| Convergence | halving $h$ barely moves the peak | peak shifts $0.19\%$ |
+
+**Reference comparison** (`compare_with_scipy`). The baseline is re-solved with SciPy's
+adaptive high-order `solve_ivp` (`rtol=1e-8`). Euler's coarse-step peak lags the
+reference slightly, and the error falls as the step shrinks — the expected first-order
+behaviour:
+
+| Step $h$ (days) | Peak $I$ | Peak error vs SciPy |
+|:---:|---:|---:|
+| 0.1 | 301,624 | 0.39% |
+| 0.5 | 306,283 | 1.94% |
+| 2.0 | 324,073 | 7.86% |
+
+<p align="center">
+  <img src="images/scipy_comparison.png" alt="Euler versus SciPy solve_ivp at different step sizes" width="720">
+</p>
+
+## Running the project
+
+Requires Python 3.10+.
+
+```bash
+# clone and enter the repository
+git clone https://github.com/khaylebfortune/sir-vaccination-model.git
+cd sir-vaccination-model
+
+# (recommended) create an isolated environment
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+
+# install dependencies
+pip install -r requirements.txt
+
+# run the full study
+python sir_model.py
+```
+
+Running the script prints the baseline trajectory table, the correctness checks, the
+vaccination sweep and the SciPy comparison to the terminal, and regenerates all four
+figures into `images/`.
+
+## Repository layout
+
+```
+sir-vaccination-model/
+├── sir_model.py        # model, Euler solver, experiments, verification, plotting
+├── requirements.txt    # pinned dependencies (numpy, scipy, matplotlib)
+├── images/             # generated figures
+│   ├── sir_baseline.png
+│   ├── vaccination_curves.png
+│   ├── threshold.png
+│   └── scipy_comparison.png
+├── LICENSE             # MIT
+└── README.md
+```
+
+The code is organised into small, single-purpose functions:
+
+- `sir_derivs` — the right-hand sides of the SIR system,
+- `euler_sir` — the generic forward-Euler integrator,
+- `check_solution` — the analytical correctness checks,
+- `plot_baseline` — the no-vaccination reference run and figure,
+- `run_with_vaccination` / `vaccination_experiment` — the coverage sweep and threshold,
+- `compare_with_scipy` — validation against `solve_ivp`.
+
+## Parameters
+
+| Symbol | Code | Value | Meaning |
+|:---:|:---:|:---:|---|
+| $N$ | `N` | 1,000,000 | total population |
+| $I_0$ | `I0` | 10 | initial infected |
+| $\beta$ | `BETA` | 0.3 /day | transmission rate |
+| $\gamma$ | `GAMMA` | 0.1 /day | recovery rate ($1/\gamma = 10$-day infectious period) |
+| $R_0$ | `R0` | 3 | basic reproduction number, $\beta/\gamma$ |
+| $h$ | `H` | 0.1 days | Euler step size |
+| — | `DAYS` | 160 | simulation horizon |
+
+All parameters are defined as constants at the top of `sir_model.py` and can be changed
+to explore other scenarios.
+
+## References
+
+1. W. O. Kermack and A. G. McKendrick, *A Contribution to the Mathematical Theory of
+   Epidemics*, Proc. R. Soc. Lond. A **115** (1927), 700–721.
+2. H. W. Hethcote, *The Mathematics of Infectious Diseases*, SIAM Review **42**(4)
+   (2000), 599–653.
+3. M. J. Keeling and P. Rohani, *Modeling Infectious Diseases in Humans and Animals*,
+   Princeton University Press, 2008.
+
+## License
+
+Released under the [MIT License](LICENSE).
