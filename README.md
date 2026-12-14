@@ -1,14 +1,17 @@
 # SIR Epidemic Model with Vaccination
 
-A from-scratch implementation of the classical **SIR** (Susceptible–Infected–Recovered)
-model of infectious-disease dynamics, extended to include **pre-outbreak vaccination**.
-The system of ordinary differential equations is integrated with a hand-written
-**forward Euler** solver, verified against analytical properties of the model, and
-cross-checked against SciPy's adaptive `solve_ivp`.
+This is a project I built from scratch to understand, end to end, how an infectious
+disease spreads through a population — and how vaccination can stop it. It implements
+the classical **SIR** (Susceptible–Infected–Recovered) model of disease dynamics,
+extends it with **pre-outbreak vaccination**, and solves the underlying differential
+equations with a **forward Euler** integrator I wrote by hand rather than calling a
+ready-made library solver.
 
-The project explores one central public-health question: **how much of a population
-must be immunised to prevent an epidemic from taking off?** The simulation reproduces
-the *herd-immunity threshold* $p^* = 1 - 1/R_0$ directly from the dynamics.
+I set myself one concrete question to answer: **how much of a population must be
+immunised to stop an epidemic from taking off?** Working through it meant deriving the
+equations, coding the solver, convincing myself it was correct, and only then trusting
+the results. The simulation recovers the *herd-immunity threshold*
+$p^{\star} = 1 - 1/R_0$ directly from the dynamics, with nothing hard-coded.
 
 <p align="center">
   <img src="images/sir_baseline.png" alt="Baseline SIR epidemic curves" width="720">
@@ -18,6 +21,7 @@ the *herd-immunity threshold* $p^* = 1 - 1/R_0$ directly from the dynamics.
 
 ## Table of contents
 
+- [Motivation](#motivation)
 - [The model](#the-model)
 - [Numerical method](#numerical-method)
 - [Vaccination and the herd-immunity threshold](#vaccination-and-the-herd-immunity-threshold)
@@ -26,10 +30,25 @@ the *herd-immunity threshold* $p^* = 1 - 1/R_0$ directly from the dynamics.
 - [Running the project](#running-the-project)
 - [Repository layout](#repository-layout)
 - [Parameters](#parameters)
+- [What I learned](#what-i-learned)
 - [References](#references)
 - [License](#license)
 
 ---
+
+## Motivation
+
+I built this project on my own to teach myself mathematical epidemiology and numerical
+methods at the same time. Compartmental models like SIR sit behind a lot of what I read
+during the COVID-19 years — "flattening the curve", $R_0$, herd immunity — and I wanted
+to go from reading about those ideas to being able to derive, simulate, and test them
+myself.
+
+I deliberately did *not* reach for a ready-made ODE solver. Implementing Euler's method
+by hand meant nothing about the integration stayed a black box, and having to then
+*prove* the solver was correct — rather than assume it — taught me more than any single
+library call could have. Everything here is my own work, written to be read and checked
+line by line.
 
 ## The model
 
@@ -70,9 +89,9 @@ parameters ($\beta = 0.3$, $\gamma = 0.1$) this gives $R_0 = 3$.
 
 ## Numerical method
 
-The SIR system has no closed-form solution, so it is integrated numerically. This
-project implements the **forward (explicit) Euler method** from first principles rather
-than calling a library solver, to make the integration step fully transparent:
+The SIR system has no closed-form solution, so it has to be integrated numerically. I
+implemented the **forward (explicit) Euler method** from first principles rather than
+calling a library solver, to keep the integration step fully transparent:
 
 $$
 x_{k+1} = x_k + h \, f(x_k), \qquad x = (S, I, R).
@@ -84,8 +103,8 @@ identity is preserved to machine precision. The baseline run uses a step of
 $h = 0.1$ days over a $160$-day horizon ($1{,}600$ steps).
 
 Euler is first-order accurate, so its error shrinks linearly with $h$. Rather than
-hide this, the project **quantifies** it: the same run is repeated at several step
-sizes and compared to a high-accuracy reference (see
+hide this, I **quantify** it: the same run is repeated at several step sizes and
+compared to a high-accuracy reference (see
 [Verification and validation](#verification-and-validation)).
 
 ## Vaccination and the herd-immunity threshold
@@ -108,10 +127,10 @@ An epidemic can only grow while $R_{\text{eff}} > 1$. Setting $R_{\text{eff}} = 
 the **herd-immunity threshold**
 
 $$
-p^* = 1 - \frac{1}{R_0}.
+p^{\star} = 1 - \frac{1}{R_0}.
 $$
 
-For $R_0 = 3$ this is $p^* \approx 0.667$: immunise about **two-thirds** of the
+For $R_0 = 3$ this is $p^{\star} \approx 0.667$: immunise about **two-thirds** of the
 population and the outbreak cannot take off. The simulation recovers this threshold
 numerically without it being hard-coded — it emerges from sweeping $p$ and watching the
 peak collapse.
@@ -140,7 +159,7 @@ later, until it vanishes above the threshold:
 | 0.80 | 0.60 |      10 |   0.0 |      15 |
 
 The peak-size curve below crosses to effectively zero right at the predicted threshold
-$p^* = 0.667$ (dashed line):
+$p^{\star} = 0.667$ (dashed line):
 
 <p align="center">
   <img src="images/threshold.png" alt="Peak infection size versus vaccination coverage" width="720">
@@ -148,9 +167,10 @@ $p^* = 0.667$ (dashed line):
 
 ## Verification and validation
 
-The solver is checked two ways: against the model's own mathematical properties
-(*verification* — "are we solving the equations right?") and against an independent
-reference solver (*validation* — "are we solving the right equations?").
+I didn't want to just trust curves that *looked* right, so I checked the solver two
+ways: against the model's own mathematical properties (*verification* — "am I solving
+the equations right?") and against an independent reference solver (*validation* — "am
+I solving the right equations?").
 
 **Analytical checks** (`check_solution`), all passing on the baseline run:
 
@@ -240,6 +260,24 @@ The code is organised into small, single-purpose functions:
 All parameters are defined as constants at the top of `sir_model.py` and can be changed
 to explore other scenarios.
 
+## What I learned
+
+A few things I took away from building this:
+
+- **A model is only as trustworthy as its tests.** What convinced me the code was right
+  wasn't that the curves looked plausible — it was watching $S + I + R$ stay constant to
+  within $10^{-9}$ and seeing the infection peak land exactly where the theory predicts,
+  at $S/N = 1/R_0$.
+- **Simple methods have a price worth measuring.** Euler is the easiest integrator to
+  write, but comparing it to SciPy showed its error grow with the step size. I'd rather
+  put a number on that trade-off than pretend it isn't there.
+- **The herd-immunity threshold stopped being abstract.** Sweeping vaccination coverage
+  and watching the epidemic peak collapse at exactly $p^{\star} = 1 - 1/R_0$ turned a
+  formula I'd read about into something I could see happen.
+
+If I extend this, the natural next steps are adding vital dynamics (births and deaths),
+waning immunity (an SIRS model), or a time-varying $\beta$ to represent interventions.
+
 ## References
 
 1. W. O. Kermack and A. G. McKendrick, *A Contribution to the Mathematical Theory of
@@ -248,6 +286,12 @@ to explore other scenarios.
    (2000), 599–653.
 3. M. J. Keeling and P. Rohani, *Modeling Infectious Diseases in Humans and Animals*,
    Princeton University Press, 2008.
+
+## Author
+
+Written independently by **Moses Caleb Precious** as a self-directed project in
+mathematical modelling and scientific computing — design, code, testing, and figures all
+my own. &nbsp;·&nbsp; [github.com/khaylebfortune](https://github.com/khaylebfortune)
 
 ## License
 
